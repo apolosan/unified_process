@@ -5,7 +5,7 @@
   "agnostic_source": "AGNOSTIC_AGENT/AGENTS.md (external, not in this repository)",
   "project_root": ".",
   "project_name": "@apolosan/unified-process",
-  "project_version": "1.2.6",
+  "project_version": "1.2.5",
   "existing_agents_md": false,
   "existing_claude_md": false,
   "applied_invariants": [
