@@ -124,7 +124,8 @@ writeFileSync(
   npmrcPath,
   [
     `registry=${registry}`,
-    ...(token ? [`//${registry.replace(/^https?:\/\//, '')}/:_authToken=${token}`] : []),
+    // npm matches the key `//host/path/:_authToken` exactly: one trailing slash, never two
+    ...(token ? [`//${registry.replace(/^https?:\/\//, '').replace(/\/*$/, '/')}:_authToken=${token}`] : []),
     '',
   ].join('\n'),
   { mode: 0o600 },
