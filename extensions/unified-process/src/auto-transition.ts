@@ -184,3 +184,79 @@ export function restoreAutoTransitionMode(entries: ReadonlyArray<unknown>): bool
 export function formatShortcutList(): string {
   return AUTO_TOGGLE_SHORTCUTS.map((shortcut) => shortcut.toUpperCase()).join(' | ');
 }
+
+export interface CompletedTransition {
+  command: string;
+  skillName: string;
+  progressDetected: boolean;
+}
+
+export type TransitionDecision =
+  | { kind: 'pause'; message: string }
+  | { kind: 'done'; message: string }
+  | { kind: 'dispatch'; command: string; message: string; clearRecommendation: boolean };
+
+/**
+ * RF-AT-10 — Auto-advance policy shared by the pi `agent_end` handler and the
+ * Claude Code Stop hook. Returns null when there is nothing to do (no state).
+ * The caller performs side effects (clear recommendation, dispatch, notify).
+ */
+export function decideNextTransition(
+  state: UPState | null,
+  completed: CompletedTransition
+): TransitionDecision | null {
+  if (!completed.progressDetected) {
+    return {
+      kind: 'pause',
+      message: `🤖 UP auto-transition paused after ${completed.command}: no UP artifact/state update was detected in the last step.`,
+    };
+  }
+  if (!state) return null;
+
+  const explicitNextCommand = getRecommendedNextCommand(state);
+  if (explicitNextCommand) {
+    if (explicitNextCommand === completed.command) {
+      return {
+        kind: 'pause',
+        message: `🤖 UP auto-transition paused: explicit next command ${explicitNextCommand} matches the command that just ran, which could create a blind loop.`,
+      };
+    }
+    return {
+      kind: 'dispatch',
+      command: explicitNextCommand,
+      clearRecommendation: true,
+      message: `UP auto-transition → explicit recommendation${state.recommendedNextReason ? ` (${state.recommendedNextReason})` : ''}`,
+    };
+  }
+
+  if (completed.skillName === 'orchestrator') {
+    const nextCommand = getEffectiveNextCommand(state);
+    if (!nextCommand) return { kind: 'done', message: '🤖 UP auto-transition: process completed.' };
+    return { kind: 'dispatch', command: nextCommand, clearRecommendation: false, message: `UP auto-transition → ${nextCommand}` };
+  }
+
+  return {
+    kind: 'dispatch',
+    command: '/skill:up-orchestrator',
+    clearRecommendation: false,
+    message: 'UP auto-transition → orchestrator',
+  };
+}
+
+export const CLAUDE_PLUGIN_NAME = 'unified-process';
+
+/** RF-CC-04 — `/skill:up-X` (canonical, stored in state) → `unified-process:up-X` (Claude skill). */
+export function toClaudeSkillRef(command: string): string | null {
+  const skill = extractActivityFromUPCommand(command.trim());
+  return skill && isAutoChainSkill(skill) ? `${CLAUDE_PLUGIN_NAME}:up-${skill}` : null;
+}
+
+/**
+ * RF-CC-04 — Claude skill invocation (`/unified-process:up-X args`, Skill-tool
+ * name `unified-process:up-X`, or bare `up-X`) → canonical `/skill:up-X`.
+ */
+export function fromClaudeSkillRef(text: string): string | null {
+  const match = text.trim().match(/^\/?(?:([a-z0-9-]+):)?up-([a-z0-9-]+)\b/i);
+  if (!match || (match[1] && match[1].toLowerCase() !== CLAUDE_PLUGIN_NAME)) return null;
+  return buildUPSkillCommand(match[2]!);
+}

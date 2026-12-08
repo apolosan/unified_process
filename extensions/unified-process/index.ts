@@ -22,7 +22,7 @@
 import type { ExtensionAPI, ExtensionContext } from '@mariozechner/pi-coding-agent';
 import { registerTools } from './src/tools.ts';
 import { registerCommands } from './src/commands.ts';
-import { buildUPAgentContext } from './src/agent-context.ts';
+import { buildQualityGateReminder, buildUPAgentContext } from './src/agent-context.ts';
 import {
   formatIntegrationVerificationStatus,
   readIntegrationEvidence,
@@ -30,12 +30,9 @@ import {
 } from './src/integration-evidence.ts';
 import {
   clearRecommendedNextAction,
-  getEffectiveNextCommand,
-  getRecommendedNextCommand,
   restoreStateForProject,
   saveStateToProject,
   getStatusSummary,
-  getNextActivity,
   type UPState,
 } from './src/state.ts';
 import {
@@ -44,6 +41,7 @@ import {
   buildUPSkillCommand,
   classifyRecommendation,
   compactReason,
+  decideNextTransition,
   extractUPSkillName,
   formatRecommendedNextStatus,
   formatShortcutList,
@@ -198,30 +196,9 @@ export default function unifiedProcessExtension(pi: ExtensionAPI): void {
     await refreshIntegrationEvidence(ctx.cwd);
     refreshUPUI(ctx, currentState);
 
-    let upContext = buildUPAgentContext(currentState, {
-      autoTransitionEnabled,
-    });
-
-    // Quality Gate (RF-21) — inject a strict reminder during activities where
-    // tests are being authored or applied. Acceptance: 0 mediocre tests +
-    // 100% RF/RNF coverage + total surface coverage before saving TDD or
-    // implementation artifacts.
-    const nextActivity = getNextActivity(currentState);
-    if (nextActivity === 'tdd' || nextActivity === 'implementation' || nextActivity === 'use-cases' || nextActivity === 'contracts') {
-      upContext += [
-        '',
-        '--- Mandatory Quality Gate (RF-21) ---',
-        'Before saving TDD plans (10-tdd-plan.md), test batteries (10-tests/*),',
-        'or implementation artifacts, you MUST call up_test_quality_audit(mode="strict")',
-        'and resolve every flagged P1/P2/coverage-gap violation.',
-        'Acceptance: 0 mediocre tests, 0 uncovered RF, 0 uncovered RNF,',
-        '0 uncovered surface items (every use case, flow, operation,',
-        'post-condition and exception claimed via @surface by a non-mediocre test),',
-        'and a complete @type matrix (UNIT, INTEGRATION, E2E-T1, E2E-T2 + one NFR type).',
-        'If audit reports failures, rewrite the affected tests and re-audit',
-        'before persisting any further artifact.',
-      ].join('\n');
-    }
+    const upContext =
+      buildUPAgentContext(currentState, { autoTransitionEnabled }) +
+      buildQualityGateReminder(currentState);
 
     return { systemPrompt: event.systemPrompt + upContext };
   });
@@ -266,53 +243,27 @@ export default function unifiedProcessExtension(pi: ExtensionAPI): void {
     const completedTransition = activeAutoTransition;
     activeAutoTransition = null;
 
-    if (!completedTransition.progressDetected) {
-      ctx.ui.notify(
-        `🤖 UP auto-transition paused after ${completedTransition.command}: no UP artifact/state update was detected in the last step.`,
-        'info'
-      );
+    const state = completedTransition.progressDetected
+      ? getState() ?? (await ensureState(ctx.cwd, (ctx.sessionManager?.getEntries?.() as any[]) ?? []))
+      : null;
+    const decision = decideNextTransition(state, completedTransition);
+    if (!decision) return;
+
+    if (decision.kind === 'pause') {
+      ctx.ui.notify(decision.message, completedTransition.progressDetected ? 'warning' : 'info');
+      return;
+    }
+    if (decision.kind === 'done') {
+      ctx.ui.notify(decision.message, 'success');
       return;
     }
 
-    const state =
-      getState() ??
-      (await ensureState(ctx.cwd, (ctx.sessionManager?.getEntries?.() as any[]) ?? []));
-
-    if (!state) return;
-
-    const explicitNextCommand = getRecommendedNextCommand(state);
-    if (explicitNextCommand) {
-      if (explicitNextCommand === completedTransition.command) {
-        ctx.ui.notify(
-          `🤖 UP auto-transition paused: explicit next command ${explicitNextCommand} matches the command that just ran, which could create a blind loop.`,
-          'warning'
-        );
-        return;
-      }
-
+    if (decision.clearRecommendation && state) {
       const clearedState = clearRecommendedNextAction(state);
       await commitState(ctx.cwd, clearedState);
       refreshUPUI(ctx, clearedState);
-      dispatchUPCommand(
-        explicitNextCommand,
-        ctx,
-        `UP auto-transition → explicit recommendation${state.recommendedNextReason ? ` (${state.recommendedNextReason})` : ''}`
-      );
-      return;
     }
-
-    if (completedTransition.skillName === 'orchestrator') {
-      const nextCommand = getEffectiveNextCommand(state);
-      if (!nextCommand) {
-        ctx.ui.notify('🤖 UP auto-transition: process completed.', 'success');
-        return;
-      }
-
-      dispatchUPCommand(nextCommand, ctx, `UP auto-transition → ${nextCommand}`);
-      return;
-    }
-
-    dispatchUPCommand('/skill:up-orchestrator', ctx, 'UP auto-transition → orchestrator');
+    dispatchUPCommand(decision.command, ctx, decision.message);
   });
 
   for (const shortcut of AUTO_TOGGLE_SHORTCUTS) {

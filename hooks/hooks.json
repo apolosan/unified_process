@@ -1,0 +1,27 @@
+{
+  "description": "Unified Process: UP context injection, progress tracking and automatic stage transitions.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear|compact",
+        "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/dist/up-hook.mjs\" SessionStart", "timeout": 30 }]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/dist/up-hook.mjs\" UserPromptSubmit", "timeout": 30 }]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Skill|mcp__plugin_unified-process_up__up_save_artifact|mcp__plugin_unified-process_up__up_update_state",
+        "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/dist/up-hook.mjs\" PostToolUse", "timeout": 15 }]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/dist/up-hook.mjs\" Stop", "timeout": 30 }]
+      }
+    ]
+  }
+}

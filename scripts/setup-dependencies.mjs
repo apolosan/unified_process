@@ -21,7 +21,7 @@ const outputArgIndex = args.indexOf('--output');
 const outputPath =
   outputArgIndex >= 0 && args[outputArgIndex + 1]
     ? path.resolve(process.cwd(), args[outputArgIndex + 1])
-    : path.join(rootDir, 'resources', 'unified-process.mcp.example.json');
+    : path.join(rootDir, 'resources', args.includes('--claude') ? 'unified-process.claude.mcp.example.json' : 'unified-process.mcp.example.json');
 
 function run(bin, binArgs, options = {}) {
   return spawnSync(bin, binArgs, {
@@ -205,9 +205,25 @@ function installKnown() {
   }
 }
 
+// Claude Code .mcp.json has neither `cwd` nor pi's `directTools`: fold cwd into relative args/env paths.
+function toClaudeMcpTemplate({ mcpServers }) {
+  const servers = {};
+  for (const [name, { cwd, directTools: _directTools, ...server }] of Object.entries(mcpServers)) {
+    if (cwd) {
+      server.args = server.args.map((arg) => (arg.startsWith('-') || path.isAbsolute(arg) ? arg : `${cwd}/${arg}`));
+      server.env = Object.fromEntries(
+        Object.entries(server.env ?? {}).map(([key, value]) => [key, value.startsWith('./') ? `${cwd}/${value.slice(2)}` : value])
+      );
+    }
+    servers[name] = server;
+  }
+  return { mcpServers: servers };
+}
+
 function emitMcpTemplate() {
+  const template = args.includes('--claude') ? toClaudeMcpTemplate(renderMcpTemplate()) : renderMcpTemplate();
   mkdirSync(path.dirname(outputPath), { recursive: true });
-  writeFileSync(outputPath, JSON.stringify(renderMcpTemplate(), null, 2) + '\n', 'utf8');
+  writeFileSync(outputPath, JSON.stringify(template, null, 2) + '\n', 'utf8');
   console.log(`Wrote ${outputPath}`);
 }
 
@@ -223,6 +239,6 @@ switch (command) {
     break;
   default:
     console.error(`Unknown command: ${command}`);
-    console.error('Usage: up-deps [check|install-known|emit-mcp-template] [--include-conditional] [--prefix <dir>] [--output <file>]');
+    console.error('Usage: up-deps [check|install-known|emit-mcp-template [--claude]] [--include-conditional] [--prefix <dir>] [--output <file>]');
     process.exit(1);
 }

@@ -2,7 +2,7 @@
   "packageName": "@apolosan/unified-process",
   "install": {
     "preferred": "pi install npm:@apolosan/unified-process",
-    "alternative": "pi install git:github.com/apolosan/unified_process_pi_extension"
+    "alternative": "pi install git:github.com/apolosan/unified_process"
   },
   "mcpServers": [
     {

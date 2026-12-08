@@ -20,15 +20,18 @@ import {
   buildUPSkillCommand,
   classifyRecommendation,
   compactReason,
+  decideNextTransition,
   extractActivityFromUPCommand,
+  fromClaudeSkillRef,
   extractUPSkillName,
   formatRecommendedNextStatus,
   formatShortcutList,
   isAutoChainSkill,
   restoreAutoTransitionMode,
+  toClaudeSkillRef,
   type RecommendationClassification,
 } from './auto-transition.ts';
-import { ACTIVITY_ORDER, createInitialState } from './state.ts';
+import { ACTIVITY_ORDER, createInitialState, normalizeState } from './state.ts';
 
 describe('extractUPSkillName — RF-AT-01', () => {
   /**
@@ -433,5 +436,136 @@ describe('AUTO_MODE_ENTRY_TYPE constant — RF-AT-08', () => {
    */
   it('RF-AT-08: equals the canonical "up-auto-mode" literal', () => {
     assert.equal(AUTO_MODE_ENTRY_TYPE, 'up-auto-mode');
+  });
+});
+
+describe('decideNextTransition — RF-AT-10 / RF-CC-05 (shared pi + Claude auto-advance policy)', () => {
+  const visionDone = () =>
+    normalizeState({ ...createInitialState('Lib', 'v'), completedActivities: ['vision'] });
+
+  /**
+   * @rf RF-CC-05
+   */
+  it('RF-CC-05: pauses when the finished step persisted no artifact/state progress', () => {
+    const decision = decideNextTransition(visionDone(), {
+      command: '/skill:up-vision',
+      skillName: 'vision',
+      progressDetected: false,
+    });
+    assert.equal(decision?.kind, 'pause');
+    assert.match(decision!.message, /no UP artifact\/state update was detected/);
+  });
+
+  /**
+   * @rf RF-CC-05
+   */
+  it('RF-CC-05: refuses to re-dispatch an explicit recommendation equal to the command that just ran', () => {
+    const state = normalizeState({ ...visionDone(), recommendedNextCommand: '/skill:up-vision' });
+    const decision = decideNextTransition(state, {
+      command: '/skill:up-vision',
+      skillName: 'vision',
+      progressDetected: true,
+    });
+    assert.equal(decision?.kind, 'pause');
+    assert.match(decision!.message, /blind loop/);
+  });
+
+  /**
+   * @rf RF-CC-04
+   */
+  it('RF-CC-04: dispatches a distinct explicit recommendation and asks the caller to clear it', () => {
+    const state = normalizeState({
+      ...visionDone(),
+      recommendedNextCommand: '/skill:up-contracts',
+      recommendedNextReason: 'gap in operations',
+    });
+    const decision = decideNextTransition(state, {
+      command: '/skill:up-orchestrator',
+      skillName: 'orchestrator',
+      progressDetected: true,
+    });
+    assert.deepEqual(decision && decision.kind === 'dispatch' && [decision.command, decision.clearRecommendation], [
+      '/skill:up-contracts',
+      true,
+    ]);
+    assert.match(decision!.message, /gap in operations/);
+  });
+
+  /**
+   * @rf RF-CC-04
+   */
+  it('RF-CC-04: after the orchestrator runs, dispatches the canonical next activity', () => {
+    const decision = decideNextTransition(visionDone(), {
+      command: '/skill:up-orchestrator',
+      skillName: 'orchestrator',
+      progressDetected: true,
+    });
+    assert.equal(decision?.kind, 'dispatch');
+    assert.equal(decision?.kind === 'dispatch' && decision.command, '/skill:up-requirements');
+    assert.equal(decision?.kind === 'dispatch' && decision.clearRecommendation, false);
+  });
+
+  /**
+   * @rf RF-CC-04
+   */
+  it('RF-CC-04: after any activity skill, routes back through the orchestrator', () => {
+    const decision = decideNextTransition(visionDone(), {
+      command: '/skill:up-vision',
+      skillName: 'vision',
+      progressDetected: true,
+    });
+    assert.equal(decision?.kind === 'dispatch' && decision.command, '/skill:up-orchestrator');
+  });
+
+  /**
+   * @rf RF-CC-05
+   */
+  it('RF-CC-05: reports completion instead of dispatching when every activity is done', () => {
+    const state = normalizeState({ ...createInitialState('Lib', 'v'), completedActivities: [...ACTIVITY_ORDER] });
+    const decision = decideNextTransition(state, {
+      command: '/skill:up-orchestrator',
+      skillName: 'orchestrator',
+      progressDetected: true,
+    });
+    assert.equal(decision?.kind, 'done');
+  });
+
+  /**
+   * @rf RF-CC-05
+   */
+  it('RF-CC-05: does nothing when progress was made but no process state exists', () => {
+    assert.equal(
+      decideNextTransition(null, { command: '/skill:up-vision', skillName: 'vision', progressDetected: true }),
+      null
+    );
+  });
+});
+
+describe('Claude skill-reference translation — RF-CC-04', () => {
+  /**
+   * @rf RF-CC-04
+   */
+  it('RF-CC-04: maps canonical /skill:up-X commands to the namespaced Claude plugin skill', () => {
+    assert.equal(toClaudeSkillRef('/skill:up-use-cases'), 'unified-process:up-use-cases');
+    assert.equal(toClaudeSkillRef('/skill:up-orchestrator'), 'unified-process:up-orchestrator');
+  });
+
+  /**
+   * @rf RF-CC-04
+   */
+  it('RF-CC-04: rejects non-skill commands and unknown activities', () => {
+    assert.equal(toClaudeSkillRef('/up-next'), null);
+    assert.equal(toClaudeSkillRef('/skill:up-bogus'), null);
+  });
+
+  /**
+   * @rf RF-CC-04
+   */
+  it('RF-CC-04: reads a Claude skill invocation (slash form or Skill-tool name) back into the canonical command', () => {
+    assert.equal(fromClaudeSkillRef('/unified-process:up-tdd do it'), '/skill:up-tdd');
+    assert.equal(fromClaudeSkillRef('unified-process:up-orchestrator'), '/skill:up-orchestrator');
+    assert.equal(fromClaudeSkillRef('up-vision'), '/skill:up-vision');
+    assert.equal(fromClaudeSkillRef('/other:up-vision'), null);
+    assert.equal(fromClaudeSkillRef('unified-process:up-nope'), null);
   });
 });

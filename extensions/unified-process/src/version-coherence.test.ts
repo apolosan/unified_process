@@ -92,3 +92,51 @@ describe("cross-doc version coherence — RF-VD-01..03 / RNF-VD-01", () => {
 		assert.ok(allMatch, `drift detected: README=${readmeVersion}, CHANGELOG=${changelogVersion}, manifest=${String(manifestVersion)}, expected all=${version}`);
 	});
 });
+
+describe("Claude Code plugin packaging coherence — RF-CC-01 / RNF-CC-01", () => {
+	/**
+	 * @rf RF-CC-01
+	 */
+	it("plugin.json version equals package.json#version so marketplace updates track npm releases", async () => {
+		const version = await loadPackageVersion();
+		const plugin = JSON.parse(await readFile(resolve(projectRoot, ".claude-plugin/plugin.json"), "utf8"));
+		assert.equal(plugin.name, "unified-process");
+		assert.equal(plugin.version, version, `plugin.json version drift: expected ${version}, got ${plugin.version}`);
+		const marketplace = JSON.parse(await readFile(resolve(projectRoot, ".claude-plugin/marketplace.json"), "utf8"));
+		assert.deepEqual(
+			marketplace.plugins.map((p: { name: string; source: string }) => [p.name, p.source]),
+			[["unified-process", "./"]],
+		);
+	});
+
+	/**
+	 * @rf RF-CC-01
+	 * @rnf RNF-CC-01
+	 */
+	it("every ${CLAUDE_PLUGIN_ROOT} path in plugin.json, hooks.json and commands resolves to a committed file", async () => {
+		const { readdir } = await import("node:fs/promises");
+		const sources = [
+			await readFile(resolve(projectRoot, ".claude-plugin/plugin.json"), "utf8"),
+			await readFile(resolve(projectRoot, "hooks/hooks.json"), "utf8"),
+			...(await Promise.all(
+				(await readdir(resolve(projectRoot, "commands"))).map((f) => readFile(resolve(projectRoot, "commands", f), "utf8")),
+			)),
+		];
+		const paths = new Set(sources.flatMap((s) => [...s.matchAll(/\$\{CLAUDE_PLUGIN_ROOT\}\/([\w./-]+)/g)].map((m) => m[1]!)));
+		assert.ok(paths.has("dist/up-mcp.mjs") && paths.has("dist/up-hook.mjs") && paths.has("dist/up-cli.mjs"));
+		for (const path of paths) {
+			await assert.doesNotReject(readFile(resolve(projectRoot, path)), `missing plugin file: ${path}`);
+		}
+	});
+
+	/**
+	 * @rf RF-CC-06
+	 */
+	it("plugin command names never shadow a UP skill (a skill would win the name clash)", async () => {
+		const { readdir } = await import("node:fs/promises");
+		const skills = new Set(await readdir(resolve(projectRoot, "skills")));
+		const commands = (await readdir(resolve(projectRoot, "commands"))).map((f) => f.replace(/\.md$/, ""));
+		assert.deepEqual(commands.filter((c) => skills.has(c)), []);
+		assert.deepEqual(commands.sort(), ["up", "up-artifacts", "up-audit", "up-auto", "up-handoff", "up-next", "up-status"]);
+	});
+});

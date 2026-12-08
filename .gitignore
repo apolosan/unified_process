@@ -17,3 +17,9 @@ yarn.lock
 .DS_Store
 *.swp
 *.swo
+
+# Local agent files (regenerated per machine; AGENTS.md holds local absolute paths)
+AGENTS.md
+.agent/events.log
+.agent/polyrepl-state.json
+.agent/snapshots/

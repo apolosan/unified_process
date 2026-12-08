@@ -76,6 +76,32 @@ function buildMatrixReminder(state: UPState): string {
   ].join('\n');
 }
 
+const QUALITY_GATE_ACTIVITIES = new Set(['tdd', 'implementation', 'use-cases', 'contracts']);
+
+/**
+ * Quality Gate (RF-21) — strict reminder injected while the next activity
+ * authors or applies tests. Acceptance: 0 mediocre tests + 100% RF/RNF
+ * coverage + total surface coverage before saving TDD or implementation
+ * artifacts. Returns '' for every other activity.
+ */
+export function buildQualityGateReminder(state: UPState): string {
+  const next = getNextActivity(state);
+  if (!next || !QUALITY_GATE_ACTIVITIES.has(next)) return '';
+  return [
+    '',
+    '--- Mandatory Quality Gate (RF-21) ---',
+    'Before saving TDD plans (10-tdd-plan.md), test batteries (10-tests/*),',
+    'or implementation artifacts, you MUST call up_test_quality_audit(mode="strict")',
+    'and resolve every flagged P1/P2/coverage-gap violation.',
+    'Acceptance: 0 mediocre tests, 0 uncovered RF, 0 uncovered RNF,',
+    '0 uncovered surface items (every use case, flow, operation,',
+    'post-condition and exception claimed via @surface by a non-mediocre test),',
+    'and a complete @type matrix (UNIT, INTEGRATION, E2E-T1, E2E-T2 + one NFR type).',
+    'If audit reports failures, rewrite the affected tests and re-audit',
+    'before persisting any further artifact.',
+  ].join('\n');
+}
+
 export function buildUPAgentContext(
   state: UPState,
   options: BuildUPAgentContextOptions

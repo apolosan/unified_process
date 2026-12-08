@@ -1,0 +1,42 @@
+{
+  "mcpServers": {
+    "design-patterns": {
+      "command": "node",
+      "args": [
+        "<INSTALL_PREFIX>/design_patterns_mcp/dist/src/mcp-server.js"
+      ],
+      "env": {
+        "LOG_LEVEL": "info",
+        "DATABASE_PATH": "<INSTALL_PREFIX>/design_patterns_mcp/data/design-patterns.db",
+        "ENABLE_HYBRID_SEARCH": "true",
+        "ENABLE_GRAPH_AUGMENTATION": "true",
+        "EMBEDDING_COMPRESSION": "true",
+        "ENABLE_FUZZY_LOGIC": "true",
+        "ENABLE_TELEMETRY": "true",
+        "ENABLE_MULTI_LEVEL_CACHE": "true"
+      }
+    },
+    "shadcn": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "shadcn@latest",
+        "mcp"
+      ]
+    },
+    "radix-mcp-server": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@gianpieropuleo/radix-mcp-server@latest"
+      ]
+    },
+    "flyonui": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "flyonui-mcp"
+      ]
+    }
+  }
+}

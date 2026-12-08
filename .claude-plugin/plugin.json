@@ -1,0 +1,24 @@
+{
+  "name": "unified-process",
+  "version": "1.4.0",
+  "description": "Object-Oriented Unified Process for Claude Code: 18 UP skills, UP artifact/state tools (MCP), quality-gated TDD audit, handoff and automatic stage transitions.",
+  "author": {
+    "name": "Apolo San"
+  },
+  "homepage": "https://github.com/apolosan/unified_process#readme",
+  "repository": "https://github.com/apolosan/unified_process",
+  "license": "MIT",
+  "keywords": [
+    "unified-process",
+    "object-oriented",
+    "software-engineering",
+    "tdd",
+    "uml"
+  ],
+  "mcpServers": {
+    "up": {
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/dist/up-mcp.mjs"]
+    }
+  }
+}

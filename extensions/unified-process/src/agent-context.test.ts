@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   buildIntegrationChecklistBlock,
+  buildQualityGateReminder,
   buildUPAgentContext,
   hasIntegrationMatrixArtifact,
   INTEGRATION_CHECKLIST_MARKER,
@@ -224,5 +225,33 @@ describe('buildUPAgentContext', () => {
     for (let i = 0; i < 1000; i++) {
       assert.equal(buildUPAgentContext(state, { autoTransitionEnabled: false }), first);
     }
+  });
+});
+
+describe('buildQualityGateReminder — RF-21 gate shared by pi and Claude adapters', () => {
+  /**
+   * @rf RF-21
+   * @rf RF-CC-03
+   */
+  it('demands a strict audit while the next activity authors or applies tests', () => {
+    for (const done of [
+      ['vision', 'requirements'],
+      ['vision', 'requirements', 'use-cases', 'sequence-diagrams', 'conceptual-model'],
+    ]) {
+      const reminder = buildQualityGateReminder(sampleState({ completedActivities: done as UPState['completedActivities'] }));
+      assert.match(reminder, /Mandatory Quality Gate \(RF-21\)/);
+      assert.match(reminder, /up_test_quality_audit\(mode="strict"\)/);
+    }
+  });
+
+  /**
+   * @rf RF-21
+   */
+  it('stays silent outside test-bearing activities so unrelated prompts are not bloated', () => {
+    assert.equal(buildQualityGateReminder(sampleState({ completedActivities: [] })), '');
+    assert.equal(
+      buildQualityGateReminder(sampleState({ completedActivities: ['vision', 'requirements', 'use-cases', 'sequence-diagrams', 'conceptual-model', 'contracts'] })),
+      ''
+    );
   });
 });

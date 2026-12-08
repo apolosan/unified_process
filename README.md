@@ -1,38 +1,134 @@
-# Unified Process pi Extension
+# Unified Process for pi and Claude Code
 
-**Version:** `1.3.0`
+**Version:** `1.4.0`
 
-Pi package that bundles an Object-Oriented Unified Process workflow for the **pi coding agent**.
+This repository brings the Object-Oriented Unified Process (UP) to two coding agents. In the [pi coding agent](https://github.com/badlogic/pi-mono) it installs as an extension. In Claude Code it installs as a plugin. Both agents use the same 18 skills, the same 8 tools and the same files on disk. You can start a process in one agent and continue it in the other.
 
-It ships:
-- a custom extension with UP state, commands, and tools
-- the full `up-*` skill chain
-- dependency manifests and bootstrap scripts for the MCP/CLI ecosystem referenced by the skills
+You describe the system you want in a few sentences: the System Vision. The agent then works through the UP activities in order. Each activity writes its artifacts as Markdown under `docs/up/`: vision, requirements, use cases, diagrams, contracts, test plan, design, code, deploy and documentation. The process state lives in `.pi/unified-process/state.json`, so the work survives new sessions.
 
-## Canonical public package layout
+> **Repository renamed.** In version 1.4.0 the GitHub repository changed from `apolosan/unified_process_pi_extension` to `apolosan/unified_process`, because it is no longer pi-only. GitHub redirects links that use the old name. The npm package name, `@apolosan/unified-process`, did not change.
 
-This repository is organized as a **pi package** for public distribution:
+## Who it is for
 
-- `extensions/unified-process/` → pi extension entrypoint and source
-- `skills/up-*/` → public skills shipped by the package
-- `resources/` → dependency manifests and MCP template
-- `scripts/` → dependency scanning/bootstrap helpers
+- Developers who want the agent to follow a documented OO process, not jump from a prompt straight to code.
+- Teams that need traceability from requirements and use cases to contracts, tests and code.
+- Students and teachers of OO analysis and design. The workflow follows the book *Analysis and Design of Object-Oriented Information Systems*: use cases, system sequence diagrams, conceptual model, OCL contracts, GRASP object design, interfaces and ORM mapping.
 
-This is the recommended layout for public sharing. The old project-local `.pi/extensions/...` layout is fine for local development, but **not** ideal as the canonical public/package structure.
+## How a process runs
 
-## Installation
+The UP has four phases. The skills cover them in this order:
 
-Recommended npm package install:
+| Phase | Activities (one skill each) | Main artifacts in `docs/up/` |
+|-------|-----------------------------|------------------------------|
+| Inception | `vision`, `requirements` | `01-vision.md`, `02-requirements.md`, `02-use-case-list.md` |
+| Elaboration | `use-cases`, `sequence-diagrams`, `conceptual-model`, `contracts` | `03-use-cases/`, `04-dss/`, `05-conceptual-model.md`, `06-contracts/` |
+| Construction | `tech-stack`, `tdd`, `design-patterns`, `object-design`, `interface-design`, `design-system`, `data-mapping`, `implementation` | `11-tech-stack.md`, `10-tdd-plan.md`, `12-design-patterns.md`, `07-dcp.md`, `08-interface-design.md`, `13-design-system.md`, `09-data-model.md`, `14-implementation/` |
+| Transition | `deploy`, `documentation` | `15-deploy/`, `16-documentation/` |
+
+Two more skills work in every phase. `up-orchestrator` keeps the master plan (`00-process-plan.md`) and decides the next step. `up-5w2h` runs a 5W2H analysis at the start of each activity.
+
+These rules apply during the whole process:
+
+- The `tech-stack` activity locks the stack after the contracts and before the tests.
+- The full test battery comes before any implementation. A quality audit rejects trivial tests and checks that each requirement has a test (see [Test-quality enforcement](#test-quality-enforcement)).
+- Deploy readiness needs recorded smoke and integration evidence with exit code 0.
+- If implementation finds a design gap, the orchestrator sends the process back to the upstream activity that must change.
+
+By default the agent moves to the next activity on its own after each step that saved an artifact or updated the state. You can turn this off and advance by hand.
+
+## Quick start
+
+In pi:
 
 ```bash
 pi install npm:@apolosan/unified-process
 ```
 
-Alternative GitHub install:
+```text
+/up Inventory control system for small businesses. Employees register product inflows and outflows, manage suppliers and customers, and managers see movement reports and low-stock alerts.
+```
+
+In Claude Code:
+
+```text
+/plugin marketplace add apolosan/unified_process
+/plugin install unified-process@unified-process
+/unified-process:up Inventory control system for small businesses. Employees register product inflows and outflows, manage suppliers and customers, and managers see movement reports and low-stock alerts.
+```
+
+Use `/up-status` (pi) or `/unified-process:up-status` (Claude Code) to see the phase, the completed activities and the next step.
+
+## Repository layout
+
+The repository is a pi package and a Claude Code plugin at the same time:
+
+- `extensions/unified-process/`: pi extension entrypoint and source. The shared core (state, context, auto-transition, test-quality audit) lives in `src/`.
+- `extensions/unified-process/src/claude/`: Claude Code adapter (MCP tool host, hooks, command CLI).
+- `skills/up-*/`: the 18 UP skills, used by both agents.
+- `.claude-plugin/`: Claude Code plugin manifest and marketplace manifest.
+- `commands/`, `hooks/`: Claude Code slash commands and hooks.
+- `dist/`: bundled Claude Code adapter, built with `npm run build:claude`.
+- `resources/`: dependency manifests and MCP templates.
+- `scripts/`: dependency scanning, bootstrap, build and release helpers.
+
+For local pi development, a project-local `.pi/extensions/...` copy works. For sharing, install the package from npm or GitHub.
+
+## Installation in pi
+
+From npm (recommended):
 
 ```bash
-pi install git:github.com/apolosan/unified_process_pi_extension
+pi install npm:@apolosan/unified-process
 ```
+
+From GitHub:
+
+```bash
+pi install git:github.com/apolosan/unified_process
+```
+
+## Claude Code plugin
+
+The repository root is a Claude Code plugin and a single-plugin marketplace. Install it from inside Claude Code:
+
+```text
+/plugin marketplace add apolosan/unified_process
+/plugin install unified-process@unified-process
+```
+
+With Claude Code 2.1.275 or later, one command does both steps:
+
+```text
+/plugin install unified-process --marketplace apolosan/unified_process
+```
+
+To try a local checkout without installing it, run `claude --plugin-dir /path/to/unified_process`.
+
+The pi features map to Claude Code like this:
+
+| pi | Claude Code |
+|----|-------------|
+| `/skill:up-vision` … (18 skills) | `/unified-process:up-vision` …, or the model invokes them with the Skill tool |
+| `/up`, `/up-status`, `/up-next`, `/up-auto`, `/up-artifacts`, `/up-audit`, `/up-handoff` | `/unified-process:up`, `/unified-process:up-status`, … |
+| tools `up_save_artifact`, `up_update_state`, … (8) | MCP server `up`: `mcp__plugin_unified-process_up__up_save_artifact`, … |
+| UP context in the system prompt + RF-21 quality gate | `SessionStart` and `UserPromptSubmit` hooks |
+| auto-transition between activities | `Stop` hook: after a step that saved progress, Claude continues with the next `unified-process:up-*` skill |
+
+Notes:
+
+- Both agents read and write `.pi/unified-process/state.json` and `docs/up/`. A process started in one agent can continue in the other. Claude-only session data lives in `.pi/unified-process/claude-session.json`.
+- Auto-transition is ON by default. Turn it off with `/unified-process:up-auto off`. It does not continue after a step that saved nothing. It does not repeat the step that just ran. It pauses after 30 automatic steps without a human prompt.
+- Claude Code shows each automatic continuation as a "Stop hook blocking error" or "stop hook problem" notice. This is how Claude Code labels a Stop hook that keeps Claude working. It is not a failure.
+- Claude Code has no equivalent for pi's status widgets or the `ctrl+shift+y/n/t` shortcuts. For an optional status line, add this to your Claude Code `settings.json` and point it at the plugin's install or checkout folder:
+
+  ```json
+  { "statusLine": { "type": "command", "command": "node <plugin-root>/dist/up-cli.mjs statusline" } }
+  ```
+
+- Some skills use external MCP servers (design-patterns, shadcn, radix, flyonui). `npm run deps:mcp-template -- --claude` writes `resources/unified-process.claude.mcp.example.json` in the Claude Code `.mcp.json` format.
+- The plugin needs no `npm install`. The files `dist/*.mjs` are self-contained bundles for Node 20 or later.
+- If you change anything under `extensions/unified-process/src/`, run `npm run build:claude`. `npm run check` fails while `dist/` is out of date.
+- Keep `package-lock.json` out of git. Claude Code runs `npm install` for plugins that ship a lockfile.
 
 ## Package contents
 
@@ -48,6 +144,8 @@ Registered commands:
 - `/up-next`
 - `/up-auto`
 - `/up-artifacts`
+- `/up-audit`
+- `/up-handoff`
 
 The extension footer/status now also shows the effective next UP command in real time (`up:next`). When the orchestrator persists an explicit recommendation, the extension also renders a compact widget above the editor with the recommended command and rationale, varying the label by recommendation type (forward progression, refinement, jump, coordination, risk-aware).
 
@@ -97,7 +195,7 @@ Included UP skills:
 
 ## External dependencies referenced by the skills
 
-The package itself is a pi package, but several skills explicitly rely on external MCP servers and CLIs.
+The extension and the plugin work without extra services. Several skills, however, call external MCP servers and CLIs.
 
 ### MCP servers
 
@@ -151,7 +249,7 @@ Example MCP configuration template:
 
 ### Companion pi skills
 
-Referenced support skills:
+Referenced support skills (pi only; in Claude Code the built-in web search and web fetch tools do this work):
 - `context7`
 - `brave-search`
 - `web-search`
@@ -191,7 +289,7 @@ up-deps check
 
 ```bash
 npm run deps:scan
-npm run check   # dependency scan + extension syntax + unit tests
+npm run check   # dependency scan + extension syntax + Claude bundle freshness + unit tests
 npm test        # extension unit tests only
 ```
 
@@ -222,26 +320,27 @@ node ./scripts/setup-dependencies.mjs install-known --include-conditional
 ### Generate an MCP template
 
 ```bash
-npm run deps:mcp-template
+npm run deps:mcp-template              # pi format (.pi/mcp.json)
+npm run deps:mcp-template -- --claude  # Claude Code format (.mcp.json)
 ```
 
 ## Notes on automation scope
 
 Not every dependency can be installed safely or universally in a single cross-platform script.
 
-Because of that, the automation is intentionally split into:
-- **auto-installable** dependencies: portable npm/pip packages plus the git+bun bootstrap for `design_patterns_mcp`
-- **system/manual** dependencies: tools such as Docker or OS-level/security-sensitive tooling that depend on platform, credentials, or private infrastructure
-
-This keeps the public package safe, reproducible, and aligned with pi package best practices.
+For that reason the automation has two groups:
+- Auto-installable dependencies: portable npm/pip packages, plus the git+bun bootstrap for `design_patterns_mcp`.
+- System or manual dependencies: tools such as Docker, and OS-level or security-sensitive tools that depend on the platform, credentials or private infrastructure.
 
 ## Publishing notes
 
-Recommended npm package name:
+npm package:
 - `@apolosan/unified-process`
 
-Recommended GitHub repository:
-- `apolosan/unified_process_pi_extension`
+GitHub repository (also the Claude Code marketplace source):
+- `apolosan/unified_process`
+
+The npm release and the Claude Code plugin share one version number. A test fails if `package.json` and `.claude-plugin/plugin.json` disagree. Claude Code users get a new version when the release is pushed to GitHub. npm users get it after `npm publish`.
 
 ### Release script
 

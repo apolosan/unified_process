@@ -1,6 +1,8 @@
 # Unified Process (UP) Extension for pi
 
-> A pi coding agent extension that implements the complete Object-Oriented Unified Process (UP), generating all analysis and design artifacts from a System Vision provided by the user.
+> A pi coding agent extension that runs the complete Object-Oriented Unified Process (UP). From a System Vision that you provide, it generates the analysis, design, test, implementation, deploy and documentation artifacts.
+>
+> This page covers the pi extension. The same repository is also a Claude Code plugin with the same skills and tools. See [Claude Code plugin](../../README.md#claude-code-plugin) in the root README.
 
 ---
 
@@ -14,7 +16,7 @@ The `unified-process` extension turns pi into an **OO development environment gu
 
 ## Installation
 
-This extension is shipped as part of the public pi package rooted at this repository.
+This extension is part of the `@apolosan/unified-process` package. The package root is also the Claude Code plugin.
 
 Recommended install:
 ```bash
@@ -23,7 +25,7 @@ pi install npm:@apolosan/unified-process
 
 Alternative GitHub install:
 ```bash
-pi install git:github.com/apolosan/unified_process_pi_extension
+pi install git:github.com/apolosan/unified_process
 ```
 
 Canonical public package paths:
@@ -42,6 +44,8 @@ Canonical public package paths:
 | `/up-next` | Advances to the next pending UP activity |
 | `/up-auto [on\|off\|status]` | Toggles or inspects automatic UP stage transitions |
 | `/up-artifacts` | Lists and browses the generated artifacts |
+| `/up-audit [strict\|report]` | Runs the test quality audit (mediocre tests, RF/RNF coverage, test surface, type matrix) |
+| `/up-handoff` | Writes a handoff document to `docs/up/15-handoff/` for an unfinished iteration |
 
 ---
 
@@ -55,6 +59,8 @@ Canonical public package paths:
 | `up_list_artifacts` | Lists generated artifacts (optional phase filter) |
 | `up_record_integration_check` | Records structured smoke/integration evidence in `docs/up/14-implementation/smoke.log` |
 | `up_require_paths` | Validates required integration paths (API, tests, matrix, operations, `.env.example`) |
+| `up_test_quality_audit` | Audits the test battery; `mode="strict"` blocks the phase on any violation |
+| `up_generate_handoff` | Writes `docs/up/15-handoff/HANDOFF-iter-{N}-{ISO}.md` |
 
 **Integration workflow:** run stack/API/smoke/e2e commands → `up_record_integration_check` with `checkType` (`stack_up`, `api_health`, `smoke`, `tier1_integrated_e2e`) → widget shows last verification status and deploy-readiness completeness.
 
@@ -260,7 +266,7 @@ It should support multiple simultaneous users.
 - ✅ **Deployment stage** — prepares deployment artifacts and requires structured smoke/e2e evidence before readiness
 - ✅ **Documentation stage** — compiles stakeholder, user, developer, operator, and release documentation from authoritative artifacts and runtime evidence
 - ✅ **Iterative by protocol** — if implementation or documentation exposes a design gap, the agent loops back to the correct upstream activity
-- ✅ **Persistent state** — process resumable across pi sessions via session history, `.pi/unified-process/state.json`, and project artifact recovery
+- ✅ **Persistent state** — process resumable across pi sessions via session history, `.pi/unified-process/state.json`, and project artifact recovery. Claude Code reads the same state, so a process can move between the two agents
 - ✅ **Mermaid diagrams** — all diagrams in renderable Markdown format
 - ✅ **Standardized templates** — consistent structure for all UP artifacts
 

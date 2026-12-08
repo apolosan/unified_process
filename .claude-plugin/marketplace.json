@@ -1,0 +1,16 @@
+{
+  "name": "unified-process",
+  "owner": {
+    "name": "Apolo San"
+  },
+  "metadata": {
+    "description": "Object-Oriented Unified Process plugin for Claude Code."
+  },
+  "plugins": [
+    {
+      "name": "unified-process",
+      "source": "./",
+      "description": "Object-Oriented Unified Process: UP skills, artifact/state MCP tools, quality gate and auto-transition."
+    }
+  ]
+}

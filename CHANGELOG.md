@@ -2,6 +2,21 @@
 
 All notable changes to this project are documented in this file.
 
+## [1.4.0] - 2026-12-08
+
+### Added
+- **Claude Code plugin**: the repository root is now also a Claude Code plugin (`.claude-plugin/plugin.json`) and a single-plugin marketplace (`.claude-plugin/marketplace.json`). Both agents use the same 18 skills without changes.
+- **MCP server** (`dist/up-mcp.mjs`, plugin server `up`) serving the 8 `up_*` tools. `src/claude/host.ts` is an Adapter over pi's `registerTool` contract, so `tools.ts` is reused unchanged (same names, schemas and results); arguments are validated against the TypeBox schemas at the MCP boundary.
+- **Hooks** (`hooks/hooks.json` → `dist/up-hook.mjs`): `SessionStart`/`UserPromptSubmit` inject the UP context and the RF-21 quality gate; `PostToolUse` tracks UP skills and persisted progress; `Stop` implements auto-transition with the same policy as pi, plus a 30-step chain cap.
+- **Commands** `/unified-process:up`, `up-status`, `up-next`, `up-auto`, `up-artifacts`, `up-audit`, `up-handoff`, backed by the `dist/up-cli.mjs` facade (also offers `statusline`).
+- `npm run build:claude` / `npm run check:claude` (esbuild bundle; `check` fails on a stale `dist/`). Dev dependencies: `esbuild`, `@modelcontextprotocol/sdk` (bundled, no runtime dependencies).
+- `deps:mcp-template -- --claude` emits the external MCP servers in Claude Code `.mcp.json` format.
+
+### Changed
+- **Repository renamed** from `apolosan/unified_process_pi_extension` to `apolosan/unified_process`, because the repository now serves pi and Claude Code. `package.json`, `plugin.json`, the dependency manifest and the docs use the new URLs. GitHub redirects the old URLs. The npm package name `@apolosan/unified-process` is unchanged.
+- README rewritten for both agents: what the project does, who it is for, how a process runs, and a quick start for pi and for Claude Code.
+- Harness-neutral extractions shared by both adapters, pi behavior unchanged: `buildQualityGateReminder` (agent-context.ts), `decideNextTransition` (auto-transition.ts, used by pi's `agent_end`), and `src/command-text.ts` (follow-up prompts and report formatters used by `commands.ts`).
+
 ## [1.3.0] - 2026-10-22
 
 ### Added
